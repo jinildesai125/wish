@@ -1,0 +1,4 @@
+*.o 
+wish
+main
+.DS_Store

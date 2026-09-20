@@ -1,0 +1,8 @@
+total 80
+drwxr-xr-x  6 jinildesai  staff    192 Sep 20 18:02 .
+drwxr-xr-x  7 jinildesai  staff    224 Sep 19 16:12 ..
+-rw-r--r--@ 1 jinildesai  staff   4075 Sep 20 18:01 main.c
+-rwxr-xr-x  1 jinildesai  staff      0 Sep 20 18:02 out.txt
+-rwxr-xr-x  1 jinildesai  staff  34600 Sep 20 18:02 wish
+drwxr-xr-x  3 jinildesai  staff     96 Sep 19 16:33 wish.dSYM
+more

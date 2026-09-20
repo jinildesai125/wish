@@ -84,16 +84,16 @@ int main(void) {
         
         
         //if input is "exit"
-        if (strcmp(args[0], "exit") == 0) {
+        if (strcmp(clean_args[0], "exit") == 0) {
             exit(0);
         }
         
         //if input is "cd"
-        else if (strcmp(args[0], "cd") == 0){
-            if (argc < 2) {
+        else if (strcmp(clean_args[0], "cd") == 0){
+            if (new_argc < 2) {
                 fprintf(stderr, "wish: missing directory name\n");
             }
-            else if (chdir(args[1]) != 0){
+            else if (chdir(clean_args[1]) != 0){
                 perror("wish: cd");
             }
             continue;
@@ -102,12 +102,27 @@ int main(void) {
         
         //if input is "pwd"
         else if (strcmp(args[0], "pwd") == 0){
+            int saved_output = -1;
+            if (output_file != NULL) {
+                saved_output = dup(STDOUT_FILENO);
+                int fd = open(output_file, O_WRONLY | O_CREAT | (append_mode ? O_APPEND : O_TRUNC), 0777);
+                if (fd < 0) {
+                    perror("couldn't open file.");
+                    exit(1);
+                }
+                dup2(fd, STDOUT_FILENO);
+                close(fd);
+                
+            }
             char cwd[1024];
             if (getcwd(cwd, sizeof(cwd)) != NULL) {
                 printf("%s\n", cwd);
             }
-            else {
-                printf("wish: pwd");
+            
+            if (saved_output != -1){
+                fflush(stdout);
+                dup2(saved_output, STDOUT_FILENO);
+                close(saved_output);
             }
             continue;
         }
@@ -145,7 +160,7 @@ int main(void) {
             execvp(clean_args[0], clean_args);
             
             //if execvp fails.
-            fprintf(stderr, "wish: command %s not found. pls get better at this.\ncd", args[0]);
+            fprintf(stderr, "wish: command %s not found. pls get better at this.\n", args[0]);
             exit(1);
         }
         

@@ -3,11 +3,36 @@
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <sys/wait.h>
 
 #define MAX_LINE 1024
 #define MAX_ARGS 64
 #define MAX_COMMANDS 16
+#define MAX_JOBS 32
+
+typedef struct{
+    int job_id;
+    pid_t pid;
+    char command[MAX_LINE];
+    int running;
+} Job;
+
+Job jobs[MAX_JOBS];
+int next_job_id = 1;
+
+void sigchld_handler(int sig) {
+    (void)sig;
+    int status;
+    pid_t pid;
+    while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
+        for (int i = 0; i < MAX_JOBS; i++) {
+            if (jobs[i].running && jobs[i].pid == pid) {
+                jobs[i].running = 0;
+            }
+        }
+    }
+}
 
 int main(void) {
     char line[MAX_LINE];
@@ -16,6 +41,8 @@ int main(void) {
     char *stage_input[MAX_COMMANDS];
     char *stage_output[MAX_COMMANDS];
     int stage_append[MAX_COMMANDS];
+    
+    signal(SIGCHLD, sigchld_handler);
 
     while (1) {
         printf("wish> ");
@@ -25,8 +52,32 @@ int main(void) {
             printf("\n");
             break;
         }
+        
+        //check for background process identifier
+        int background = 0;
+        size_t len = strlen(line);
+        
+        //trimming trailing newline
+        if (len > 0 && line[len-1] == '\n') {
+            line[len-1] = '\0';
+            len--;
+        }
+        
+        //check for trailing & (possibly with trailing whitespace before it)
+        while (len > 0 && (line[len - 1] == ' ' || line[len - 1] == '\t')) {
+            len--;
+        }
+        
+        if (len > 0 && line[len-1] == '&') {
+            background = 1;
+            line[len - 1] = '\0';
+        }
+        
+        char original_line[MAX_LINE];
+        strncpy(original_line, line, MAX_LINE - 1);
+        original_line[MAX_LINE - 1] = '\0';
 
-        // Split on pipes
+        //split on pipes
         char *commands[MAX_COMMANDS];
         int num_commands = 0;
         char *pipe_saveptr;
@@ -42,7 +93,7 @@ int main(void) {
 
         int valid = 1;
 
-        // Parse each stage: tokenize + redirection scan
+        //parse each stage: tokenize + redirection scan
         for (int c = 0; c < num_commands; c++) {
             int argc = 0;
             char *raw_argv[MAX_ARGS];
@@ -94,10 +145,10 @@ int main(void) {
             continue;
         }
 
-        // Built-ins only make sense for a single, non-piped command
+        //built-ins only make sense for a single, non-piped command
         if (num_commands == 1) {
             char **clean_args = stage_argv[0];
-
+            
             if (strcmp(clean_args[0], "exit") == 0) {
                 exit(0);
             } else if (strcmp(clean_args[0], "cd") == 0) {
@@ -130,9 +181,16 @@ int main(void) {
                 }
                 continue;
             }
+            else if (strcmp(clean_args[0], "jobs") == 0){
+                for (int i = 0; i < MAX_JOBS; i++) {
+                    if (jobs[i].running) {
+                        printf("[%d] %d Running    %s\n", jobs[i].job_id, jobs[i].pid, jobs[i].command);
+                    }
+                }
+            }
         }
 
-        // Create N-1 pipes
+        //create N-1 pipes
         int pipes[MAX_COMMANDS - 1][2];
         for (int i = 0; i < num_commands - 1; i++) {
             if (pipe(pipes[i]) < 0) {
@@ -192,16 +250,35 @@ int main(void) {
             }
         }
 
-        // Parent closes every pipe fd — it needs none of them
+        //parent closes every pipe fd — it needs none of them
         for (int i = 0; i < num_commands - 1; i++) {
             close(pipes[i][0]);
             close(pipes[i][1]);
         }
 
-        // Wait for all stages
-        for (int c = 0; c < num_commands; c++) {
-            int status;
-            waitpid(pids[c], &status, 0);
+        //wait for all stages
+        if (!background) {
+            for (int c = 0; c < num_commands; c++) {
+                int status;
+                waitpid(pids[c], &status, 0);
+            }
+        }
+        else {
+            int slot = -1;
+            for (int i = 0; i < MAX_JOBS; i++) {
+                if (!jobs[i].running) {
+                    slot = i;
+                    break;
+                }
+            }
+            if (slot != -1) {
+                jobs[slot].job_id = next_job_id++;
+                jobs[slot].pid = pids[num_commands - 1];
+                jobs[slot].running = 1;
+                strncpy(jobs[slot].command, original_line, MAX_LINE - 1);
+                jobs[slot].command[MAX_LINE - 1] = '\0';
+                printf("[%d] %d\n", jobs[slot].job_id, jobs[slot].pid);
+            }
         }
     }
 

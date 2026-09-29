@@ -200,6 +200,7 @@ int main(void) {
         }
 
         pid_t pids[MAX_COMMANDS];
+        pid_t pgid = 0;
 
         for (int c = 0; c < num_commands; c++) {
             pids[c] = fork();
@@ -210,6 +211,10 @@ int main(void) {
             }
 
             if (pids[c] == 0) {
+                
+                pid_t mypid = getpid();
+                setpgid(mypid, pgid == 0 ? mypid : pgid);
+                
                 // Wire this stage into the pipeline
                 if (c > 0) {
                     dup2(pipes[c - 1][0], STDIN_FILENO);
@@ -247,6 +252,13 @@ int main(void) {
                 execvp(stage_argv[c][0], stage_argv[c]);
                 fprintf(stderr, "wish: %s: command not found\n", stage_argv[c][0]);
                 exit(1);
+            }
+            
+            else {
+                if (c == 0) {
+                    pgid = pids[0];
+                }
+                setpgid(pids[c], pgid);
             }
         }
 

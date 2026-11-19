@@ -17,6 +17,10 @@
 #define MAX_ARGS 64
 #define MAX_COMMANDS 16
 #define MAX_JOBS 32
+#define MAX_HISTORY 100
+
+char *history[MAX_HISTORY];
+int history_count = 0;
 
 typedef struct {
     int job_id;
@@ -25,6 +29,23 @@ typedef struct {
     char command[MAX_LINE];
     int running;    // 0 = empty slot, 1 = running, 2 = stopped
 } Job;
+
+void record_history(const char *line){
+    const char *p = line;
+    while (*p == ' ' || *p == '\t' || *p == '\n') p++;
+    if (*p == '\0') return;
+    
+    int idx = history_count % MAX_HISTORY;
+    free(history[idx]);
+    history[idx] = strdup(line);
+    if (history[idx] == NULL) return;
+    
+    size_t n = strlen(history[idx]);
+    if (n > 0 && history[idx][n - 1] == '\n') history[idx][n - 1] = '\0';
+    
+    history_count++;
+    
+}
 
 Job jobs[MAX_JOBS];
 int next_job_id = 1;
@@ -105,12 +126,15 @@ int main(int arg_count, char **arg_vals) {
         }
 
         if (fgets(line, MAX_LINE, input) == NULL) {
-            if (interactive) {
-                printf("wish> ");
-                fflush(stdout);
-            }
+            if (interactive) printf("\n");
             break;
         }
+            
+            if(interactive){
+                record_history(line);
+            }
+        
+        
 
         // check for background process identifier
         int background = 0;
@@ -312,6 +336,12 @@ int main(int arg_count, char **arg_vals) {
                 kill(-jobs[idx].pgid, SIGCONT);
                 jobs[idx].running = 1;
                 printf("[%d]+ %s &\n", jobs[idx].job_id, jobs[idx].command);
+                continue;
+            } else if (strcmp(clean_args[0], "history") == 0) {
+                int start = history_count > MAX_HISTORY ? history_count - MAX_HISTORY : 0;
+                for (int i = start; i < history_count; i++){
+                    printf("%5d %s\n", i + 1, history[i % MAX_HISTORY]);
+                }
                 continue;
             }
         }

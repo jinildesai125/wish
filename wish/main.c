@@ -64,7 +64,7 @@ void sigchld_handler(int sig) {
     errno = saved_errno;
 }
 
-int main(void) {
+int main(int arg_count, char **arg_vals) {
     char line[MAX_LINE];
     char *stage_argv[MAX_COMMANDS][MAX_ARGS];
     int stage_argc[MAX_COMMANDS];
@@ -84,13 +84,31 @@ int main(void) {
     sigset_t chld_mask, old_mask;
     sigemptyset(&chld_mask);
     sigaddset(&chld_mask, SIGCHLD);
+    
+    FILE *input = stdin;
+    int interactive = isatty(STDIN_FILENO);
+    
+    if (arg_count > 1) {
+        input = fopen(arg_vals[1], "r");
+        if (input == NULL) {
+            perror("wish");
+            return EXIT_FAILURE;
+        }
+        fcntl(fileno(input), F_SETFD, FD_CLOEXEC);
+        interactive = 0;
+    }
 
     while (1) {
-        printf("wish> ");
-        fflush(stdout);
+        if (interactive) {
+            printf("wish> ");
+            fflush(stdout);
+        }
 
-        if (fgets(line, MAX_LINE, stdin) == NULL) {
-            printf("\n");
+        if (fgets(line, MAX_LINE, input) == NULL) {
+            if (interactive) {
+                printf("wish> ");
+                fflush(stdout);
+            }
             break;
         }
 
@@ -449,6 +467,7 @@ int main(void) {
         // arrived while blocked is delivered now and the handler reaps what's left.
         sigprocmask(SIG_SETMASK, &old_mask, NULL);
     }
-
+    
+    if (input != stdin) fclose(input);
     return EXIT_SUCCESS;
 }
